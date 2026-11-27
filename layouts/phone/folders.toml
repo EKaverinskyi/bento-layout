@@ -1,0 +1,102 @@
+# Root of the layout on the phone: /storage/emulated/0/bento (internal storage, not the SD card).
+# Folder names match the personal layout. Left out on purpose:
+#   dev, projects, games  desktop things; Android games live in app-private storage
+#   downloads             Android's own Download folder is the inbox for new downloads
+#   programs/bin          nothing on a phone is on PATH; programs/apks takes its place
+
+[[folder]]
+path = "books"
+description = "Books, PDFs and papers for reading."
+
+[[folder]]
+path = "documents"
+description = "Scans, tickets, notes and other non-code files."
+
+[[folder]]
+path = "documents/work"
+description = "Work documents that are not code."
+
+[[folder]]
+path = "documents/personal"
+description = "Personal notes, recipes and anything that fits no other documents folder."
+
+[[folder]]
+path = "documents/legal"
+description = "Contracts, leases, insurance policies and other signed agreements."
+
+[[folder]]
+path = "documents/finance"
+description = "Invoices, receipts, tax, bank statements, payslips and budgets."
+
+[[folder]]
+path = "documents/identity"
+description = "Passport, ID cards, certificates and diplomas."
+
+[[folder]]
+path = "documents/health"
+description = "Medical records, prescriptions and vaccination papers."
+
+[[folder]]
+path = "media"
+description = "Standalone media files that belong to no project."
+
+[[folder]]
+path = "media/photos"
+description = "Photos taken with the phone camera."
+
+[[folder]]
+path = "media/pictures"
+description = "Generic images that are not photos, split by subtype."
+
+[[folder]]
+path = "media/pictures/memes"
+description = "Memes."
+
+[[folder]]
+path = "media/pictures/screenshots"
+description = "Screenshots worth keeping."
+
+[[folder]]
+path = "media/pictures/wallpapers"
+description = "Wallpapers."
+
+[[folder]]
+path = "media/music"
+description = "Music."
+
+[[folder]]
+path = "media/audio"
+description = "Podcasts and voice recordings."
+
+[[folder]]
+path = "media/videos"
+description = "Films and videos, including those from the phone camera."
+
+[[folder]]
+path = "programs"
+description = "Software I use but do not develop."
+
+[[folder]]
+path = "programs/apks"
+description = "Sideloaded APK installers, kept so they can be reinstalled offline."
+
+[[folder]]
+path = "config"
+description = "App settings and backups, and secrets."
+
+[[folder]]
+path = "config/apps"
+description = "Exported app settings and backups (launcher, Termux, Tasker and similar)."
+
+[[folder]]
+path = "config/secrets"
+description = "Keys, tokens and credentials: password database, 2FA exports."
+
+[[folder]]
+path = "rebuildable"
+description = "Re-downloadable bulk data (offline maps, offline podcasts and videos)."
+manifest_exclude = true
+
+[[folder]]
+path = "unsorted"
+description = "Inbox for files moved out of Android's default folders (Download, Documents and others) that I have not yet placed. Emptied regularly."

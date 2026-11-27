@@ -1,0 +1,5 @@
+# Layout metadata. Folders, rules and scenarios live in the other files of this directory.
+
+[layout]
+name = "phone"
+description = "Android phone: a subset of personal. Android's default folders (DCIM, Download, ...) stay as they are and keep receiving new files; bento holds what I have moved out of them to back up, move to the PC or find again."
