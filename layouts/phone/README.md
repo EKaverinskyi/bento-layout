@@ -10,7 +10,7 @@ A subset of the `personal` layout for an Android phone. The definition is in the
 
 ## Folders
 
-```
+```text
 bento/
 ├── books/                 epub, pdf, papers
 ├── documents/
@@ -40,20 +40,20 @@ bento/
 
 ## Where does it go? (Android folder to bento)
 
-| Found in | Goes to |
-| --- | --- |
-| `DCIM/Camera` photos | `media/photos` |
-| `DCIM/Camera` videos | `media/videos` |
-| `Pictures/Screenshots` | `media/pictures/screenshots`, or delete |
-| `Download`, kind known | the matching folder above |
-| `Download`, kind unknown | `unsorted` |
-| `Documents` scans and exports | `documents/<subject>` |
-| `Music` | `media/music` |
-| `Podcasts`, `Recordings` | `media/audio` |
-| `Movies` | `media/videos` |
-| `*.apk` anywhere | `programs/apks` |
-| Offline map files | `rebuildable` |
-| Password database, 2FA export | `config/secrets` |
+| Found in                      | Goes to                                 |
+| ----------------------------- | --------------------------------------- |
+| `DCIM/Camera` photos          | `media/photos`                          |
+| `DCIM/Camera` videos          | `media/videos`                          |
+| `Pictures/Screenshots`        | `media/pictures/screenshots`, or delete |
+| `Download`, kind known        | the matching folder above               |
+| `Download`, kind unknown      | `unsorted`                              |
+| `Documents` scans and exports | `documents/<subject>`                   |
+| `Music`                       | `media/music`                           |
+| `Podcasts`, `Recordings`      | `media/audio`                           |
+| `Movies`                      | `media/videos`                          |
+| `*.apk` anywhere              | `programs/apks`                         |
+| Offline map files             | `rebuildable`                           |
+| Password database, 2FA export | `config/secrets`                        |
 
 Never move anything out of `Android/data` or `Android/media` (including WhatsApp media). That is app-private storage. Copy out what you want to keep.
 
