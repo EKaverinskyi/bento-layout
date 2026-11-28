@@ -1,0 +1,38 @@
+# Layout-specific rules. They are checked in addition to the universal rules in ../rules.toml.
+
+[[rule]]
+id = "L01"
+type = "all_exist"
+paths = ["documents/work", "documents/personal", "documents/legal", "documents/finance", "documents/identity", "documents/health"]
+text = "Documents are grouped by subject: work, personal, legal, finance, identity and health always exist; more may be added."
+
+[[rule]]
+id = "L02"
+type = "all_exist"
+paths = ["media/photos", "media/pictures", "media/music", "media/audio", "media/videos"]
+text = "Standalone media is grouped under media: photos, pictures, music, audio, videos always exist; more may be added."
+
+[[rule]]
+id = "L03"
+type = "exact_children"
+parent = "media/pictures"
+children = ["memes", "screenshots", "wallpapers"]
+text = "Pictures are split by subtype."
+
+[[rule]]
+id = "L04"
+type = "all_exist"
+paths = ["config/secrets"]
+text = "Secrets live inside config, in config/secrets."
+
+[[rule]]
+id = "L05"
+type = "manifest_exclude_exact"
+paths = ["rebuildable"]
+text = "Rebuildable data is excluded from the manifest, and nothing else is."
+
+[[rule]]
+id = "L06"
+type = "no_children"
+path = "unsorted"
+text = "The inbox is flat: unsorted has no subfolders."

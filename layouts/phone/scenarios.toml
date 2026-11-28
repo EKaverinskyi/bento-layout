@@ -1,0 +1,82 @@
+# Scenarios: concrete items and the single folder each belongs in.
+# They cover what is already sitting in Android's default folders (DCIM, Download, Documents, Pictures, ...).
+
+[[scenario]]
+item = "Camera photo from DCIM"
+home = "media/photos"
+
+[[scenario]]
+item = "Camera video from DCIM"
+home = "media/videos"
+
+[[scenario]]
+item = "Screenshot worth keeping from Pictures/Screenshots"
+home = "media/pictures/screenshots"
+
+[[scenario]]
+item = "Meme saved from a chat"
+home = "media/pictures/memes"
+
+[[scenario]]
+item = "Wallpaper"
+home = "media/pictures/wallpapers"
+
+[[scenario]]
+item = "Album of music"
+home = "media/music"
+
+[[scenario]]
+item = "Podcast episode or voice recording"
+home = "media/audio"
+
+[[scenario]]
+item = "Downloaded film"
+home = "media/videos"
+
+[[scenario]]
+item = "Book PDF or epub"
+home = "books"
+
+[[scenario]]
+item = "Employment contract scan"
+home = "documents/legal"
+
+[[scenario]]
+item = "Meeting notes for work (not code)"
+home = "documents/work"
+
+[[scenario]]
+item = "Utility invoice or train ticket"
+home = "documents/finance"
+
+[[scenario]]
+item = "Passport scan"
+home = "documents/identity"
+
+[[scenario]]
+item = "Medical test results"
+home = "documents/health"
+
+[[scenario]]
+item = "Personal notes"
+home = "documents/personal"
+
+[[scenario]]
+item = "Sideloaded APK installer"
+home = "programs/apks"
+
+[[scenario]]
+item = "Launcher or Termux settings backup"
+home = "config/apps"
+
+[[scenario]]
+item = "KeePass database or 2FA export"
+home = "config/secrets"
+
+[[scenario]]
+item = "Offline map file"
+home = "rebuildable"
+
+[[scenario]]
+item = "File from Download that I have not looked at yet"
+home = "unsorted"
