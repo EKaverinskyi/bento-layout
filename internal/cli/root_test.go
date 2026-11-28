@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -243,5 +244,357 @@ func TestCheckPathAgainstCreatedLayout(t *testing.T) {
 	code, out, _ = run(t, "check", "--layout", "personal", "--path", drive, "--layouts-dir", layouts)
 	if code != 1 || !strings.Contains(out, "MISSING   config/secrets") || !strings.Contains(out, "extra     stray") {
 		t.Errorf("code = %d, stdout = %q", code, out)
+	}
+}
+
+func TestEnvPrintsExistingOnPathFolders(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "beta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := run(t, "env", "--layout", "mini", "--layouts-dir", layoutsDir, "--bento-root", root)
+	if code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+	want := "'" + filepath.Join(root, "beta") + "'"
+	if !strings.Contains(out, "export PATH="+want+`"${PATH:+:$PATH}"`) || strings.Count(out, "\n") != 1 {
+		t.Errorf("stdout = %q", out)
+	}
+}
+
+func TestEnvUsesBentoRoot(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "beta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BENTO_ROOT", root)
+	code, out, _ := run(t, "env", "--layout", "mini", "--layouts-dir", layoutsDir)
+	if code != 0 || !strings.Contains(out, filepath.Join(root, "beta")) {
+		t.Errorf("code = %d, stdout = %q", code, out)
+	}
+}
+
+func TestEnvSkipsMissingFolderAndMissingRoot(t *testing.T) {
+	root := t.TempDir() // beta does not exist
+	for _, p := range []string{root, filepath.Join(root, "unmounted")} {
+		code, out, errOut := run(t, "env", "--layout", "mini", "--layouts-dir", layoutsDir, "--bento-root", p)
+		if code != 0 || out != "" || errOut != "" {
+			t.Errorf("%s: code = %d, stdout = %q, stderr = %q", p, code, out, errOut)
+		}
+	}
+}
+
+func TestEnvNeedsRoot(t *testing.T) {
+	t.Setenv("BENTO_ROOT", "")
+	code, _, errOut := run(t, "env", "--layout", "mini", "--layouts-dir", layoutsDir)
+	if code == 0 || !strings.Contains(errOut, "BENTO_ROOT") {
+		t.Errorf("code = %d, stderr = %q", code, errOut)
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	if got, want := shellQuote("a b'c"), `'a b'\''c'`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func TestEnvQuietWhenRootMissingEvenIfLayoutMissing(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "unmounted")
+	code, out, errOut := run(t, "env", "--layout", "nope", "--layouts-dir", layoutsDir, "--bento-root", root)
+	if code != 0 || out != "" || errOut != "" {
+		t.Errorf("code = %d, stdout = %q, stderr = %q", code, out, errOut)
+	}
+}
+
+func TestEnvRootIsFile(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(f, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := run(t, "env", "--layout", "mini", "--layouts-dir", layoutsDir, "--bento-root", f)
+	if code == 0 || !strings.Contains(errOut, "not a directory") {
+		t.Errorf("code = %d, stderr = %q", code, errOut)
+	}
+}
+
+func TestEnvKeepsLayoutOrderAndEmptyPath(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"programs/bin", "games/bin"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out, errOut := run(t, "env", "--layout", filepath.Join("..", "..", "layouts", "personal"), "--bento-root", root)
+	if code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut)
+	}
+	// Run the output in a shell with an empty PATH; sh is found by absolute path.
+	cmd := exec.Command("/bin/sh", "-c", out+`printf '%s' "$PATH"`)
+	cmd.Env = []string{"PATH="}
+	got, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	progs, games := filepath.Join(root, "programs/bin"), filepath.Join(root, "games/bin")
+	i, j := strings.Index(string(got), progs), strings.Index(string(got), games)
+	if i < 0 || j < 0 || i > j || strings.HasSuffix(string(got), ":") {
+		t.Errorf("PATH = %q; want programs/bin before games/bin, no trailing colon", got)
+	}
+}
+
+func installArgs(rc string, extra ...string) []string {
+	return append([]string{"env", "install", "--layout", "mini", "--layouts-dir", layoutsDir, "--bento-root", "/some/root", "--rc", rc}, extra...)
+}
+
+func TestInstallIsIdempotentAndReplaces(t *testing.T) {
+	rc := filepath.Join(t.TempDir(), "rc")
+	if err := os.WriteFile(rc, []byte("export A=1\nalias x=y"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if code, _, errOut := run(t, installArgs(rc)...); code != 0 {
+			t.Fatalf("code = %d, stderr = %q", code, errOut)
+		}
+	}
+	got, _ := os.ReadFile(rc)
+	s := string(got)
+	if strings.Count(s, installMarker) != 1 || strings.Count(s, "export BENTO_ROOT='/some/root'; ") != 1 || strings.Contains(s, "--bento-root") ||
+		!strings.HasPrefix(s, "export A=1\nalias x=y\n\n# bento-layout:") {
+		t.Fatalf("rc = %q", s)
+	}
+	if st, _ := os.Stat(rc); st.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v", st.Mode().Perm())
+	}
+	// An older-format line is replaced too.
+	if err := os.WriteFile(rc, []byte(installComment+"\n"+legacyPrefix+"old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := run(t, installArgs(rc)...); code != 0 {
+		t.Fatal("install over legacy line failed")
+	}
+	if got, _ := os.ReadFile(rc); strings.Contains(string(got), "old") || strings.Count(string(got), installMarker) != 1 {
+		t.Fatalf("rc = %q", got)
+	}
+	// A change (another root) replaces the line instead of appending.
+	args := installArgs(rc)
+	args[len(args)-3] = "/other/root"
+	if code, out, _ := run(t, args...); code != 0 || !strings.Contains(out, "updated") {
+		t.Fatalf("code = %d, out = %q", code, out)
+	}
+	got, _ = os.ReadFile(rc)
+	if s := string(got); strings.Count(s, installMarker) != 1 || !strings.Contains(s, "/other/root") || strings.Contains(s, "/some/root") {
+		t.Errorf("rc = %q", s)
+	}
+}
+
+func TestInstallErrorsLeaveFileUntouched(t *testing.T) {
+	dir := t.TempDir()
+	rc := filepath.Join(dir, "rc")
+	twice := "# bento-layout: a\nx\n# bento-layout: b\ny\n"
+	if err := os.WriteFile(rc, []byte(twice), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string][]string{
+		"two markers":    installArgs(rc),
+		"missing layout": {"env", "install", "--layout", "nope", "--layouts-dir", layoutsDir, "--bento-root", "/r", "--rc", rc},
+	}
+	for name, args := range cases {
+		code, _, errOut := run(t, args...)
+		got, _ := os.ReadFile(rc)
+		if code == 0 || errOut == "" || string(got) != twice {
+			t.Errorf("%s: code = %d, stderr = %q, rc = %q", name, code, errOut, got)
+		}
+	}
+	// No root anywhere.
+	t.Setenv("BENTO_ROOT", "")
+	code, _, errOut := run(t, "env", "install", "--layout", "mini", "--layouts-dir", layoutsDir, "--rc", filepath.Join(dir, "new"))
+	if _, err := os.Stat(filepath.Join(dir, "new")); code == 0 || !strings.Contains(errOut, "BENTO_ROOT") || err == nil {
+		t.Errorf("code = %d, stderr = %q, err = %v", code, errOut, err)
+	}
+}
+
+func TestInstallDryRunAndSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target, link := filepath.Join(dir, "real"), filepath.Join(dir, "link")
+	if err := os.WriteFile(target, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := run(t, installArgs(link, "--dry-run")...); code != 0 || !strings.Contains(out, "would be added") {
+		t.Fatalf("code = %d, out = %q", code, out)
+	}
+	if b, _ := os.ReadFile(target); len(b) != 0 {
+		t.Fatalf("dry run wrote %q", b)
+	}
+	if code, _, _ := run(t, installArgs(link)...); code != 0 {
+		t.Fatal("install failed")
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("symlink replaced: %v", err)
+	}
+	if b, _ := os.ReadFile(target); !strings.Contains(string(b), installMarker) {
+		t.Errorf("real file = %q", b)
+	}
+}
+
+func TestApplyManagedLineEdgeCases(t *testing.T) {
+	c, l := "# bento-layout: c", managedPrefix+"new"
+	cases := []struct{ in, want, action string }{
+		{"", c + "\n" + l + "\n", "added"},
+		{c + "\n" + managedPrefix + "old\nrest\n", c + "\n" + l + "\nrest\n", "updated"},
+		{c + "\n", c + "\n" + l + "\n", "updated"},
+		{c + "\nexport FOO=1\n", c + "\n" + l + "\nexport FOO=1\n", "updated"}, // unrelated line is kept
+		{"a\n" + c + "\n" + managedPrefix + "old\nb\n", "a\n" + c + "\n" + l + "\nb\n", "updated"},
+		{"a\n" + c + "\n" + l + "\n", "a\n" + c + "\n" + l + "\n", "unchanged"},
+	}
+	for _, tc := range cases {
+		got, action, err := applyManagedLine(tc.in, c, l)
+		if err != nil || got != tc.want || action != tc.action {
+			t.Errorf("%q: got %q, %s, %v; want %q, %s", tc.in, got, action, err, tc.want, tc.action)
+		}
+	}
+}
+
+func TestInstallRootIsFile(t *testing.T) {
+	dir := t.TempDir()
+	f, rc := filepath.Join(dir, "file"), filepath.Join(dir, "rc")
+	if err := os.WriteFile(f, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := run(t, "env", "install", "--layout", "mini", "--layouts-dir", layoutsDir, "--bento-root", f, "--rc", rc)
+	if _, err := os.Stat(rc); code == 0 || !strings.Contains(errOut, "not a directory") || err == nil {
+		t.Errorf("code = %d, stderr = %q, err = %v", code, errOut, err)
+	}
+}
+
+func TestUninstallRestoresFile(t *testing.T) {
+	rc := filepath.Join(t.TempDir(), "rc")
+	orig := "export A=1\nalias x=y\n"
+	if err := os.WriteFile(rc, []byte(orig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, e := run(t, installArgs(rc)...); code != 0 {
+		t.Fatal(e)
+	}
+	if code, out, _ := run(t, "env", "uninstall", "--rc", rc, "--dry-run"); code != 0 || !strings.Contains(out, "would be removed") {
+		t.Fatalf("dry run: code = %d, out = %q", code, out)
+	}
+	if got, _ := os.ReadFile(rc); !strings.Contains(string(got), installMarker) {
+		t.Fatal("dry run changed the file")
+	}
+	for i := 0; i < 2; i++ { // the second run changes nothing
+		if code, _, e := run(t, "env", "uninstall", "--rc", rc); code != 0 {
+			t.Fatal(e)
+		}
+	}
+	if got, _ := os.ReadFile(rc); string(got) != orig {
+		t.Errorf("rc = %q, want %q", got, orig)
+	}
+}
+
+func TestUninstallEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "none")
+	if code, out, _ := run(t, "env", "uninstall", "--rc", missing); code != 0 || !strings.Contains(out, "nothing to change") {
+		t.Errorf("missing file: code = %d, out = %q", code, out)
+	}
+	if _, err := os.Stat(missing); err == nil {
+		t.Error("uninstall created the file")
+	}
+	two := filepath.Join(dir, "two")
+	body := "# bento-layout: a\n# bento-layout: b\n"
+	if err := os.WriteFile(two, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := run(t, "env", "uninstall", "--rc", two)
+	if got, _ := os.ReadFile(two); code == 0 || errOut == "" || string(got) != body {
+		t.Errorf("two markers: code = %d, stderr = %q, rc = %q", code, errOut, got)
+	}
+	if code, _, e := run(t, "env", "install", "--uninstall", "--rc", two); code == 0 || e == "" {
+		t.Error("--install with --uninstall should fail")
+	}
+	if code, _, e := run(t, "env", "install", "--rc", two); code == 0 || !strings.Contains(e, "layout") {
+		t.Errorf("env without --layout: code = %d, stderr = %q", code, e)
+	}
+}
+
+func TestRemoveManagedLine(t *testing.T) {
+	c := "# bento-layout: c"
+	cases := []struct{ in, want string }{
+		{"a\n\n" + c + "\n" + managedPrefix + "x\nb\n", "a\nb\n"},
+		{c + "\n" + managedPrefix + "x\n", ""},
+		{c + "\nexport FOO=1\n", "export FOO=1\n"}, // unrelated line kept
+		{"a\n", "a\n"},
+	}
+	for _, tc := range cases {
+		if got, _, err := removeManagedLine(tc.in); err != nil || got != tc.want {
+			t.Errorf("%q: got %q, %v; want %q", tc.in, got, err, tc.want)
+		}
+	}
+}
+
+func TestInstalledLineWarnsWhenBinaryMissing(t *testing.T) {
+	dir := t.TempDir()
+	root, rc := filepath.Join(dir, "root"), filepath.Join(dir, "rc")
+	if err := os.MkdirAll(filepath.Join(root, "beta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, e := run(t, "env", "install", "--layout", "mini", "--layouts-dir", layoutsDir, "--bento-root", root, "--rc", rc); code != 0 {
+		t.Fatal(e)
+	}
+	cmd := exec.Command("/bin/sh", "-c", ". "+rc+`; printf 'ROOT=%s' "$BENTO_ROOT"`)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"} // no bento-layout here
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr.String(), "bento-layout: not found in PATH") || string(out) != "ROOT="+root {
+		t.Errorf("stderr = %q, stdout = %q", stderr.String(), out)
+	}
+}
+
+func TestInstallKeepsFinalNewline(t *testing.T) {
+	rc := filepath.Join(t.TempDir(), "rc")
+	if err := os.WriteFile(rc, []byte("a\n# bento-layout: old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, e := run(t, installArgs(rc)...); code != 0 {
+		t.Fatal(e)
+	}
+	if got, _ := os.ReadFile(rc); !strings.HasSuffix(string(got), "\n") || strings.Count(string(got), installMarker) != 1 {
+		t.Errorf("rc = %q", got)
+	}
+}
+
+func TestInstallWarnsOnMissingRoot(t *testing.T) {
+	rc := filepath.Join(t.TempDir(), "rc")
+	missing := filepath.Join(t.TempDir(), "typo")
+	code, _, errOut := run(t, "env", "install", "--layout", "mini", "--layouts-dir", layoutsDir, "--bento-root", missing, "--rc", rc)
+	got, _ := os.ReadFile(rc)
+	if code != 0 || !strings.Contains(errOut, "warning: "+missing+" does not exist") || !strings.Contains(string(got), missing) {
+		t.Errorf("code = %d, stderr = %q, rc = %q", code, errOut, got)
+	}
+}
+
+func TestParentFlagsBeforeInstallDoNotRunIt(t *testing.T) {
+	rc := filepath.Join(t.TempDir(), "rc")
+	code, _, errOut := run(t, "env", "--layout", "mini", "--layouts-dir", layoutsDir, "--bento-root", "/r", "install", "--rc", rc)
+	if _, err := os.Stat(rc); code == 0 || errOut == "" || err == nil {
+		t.Errorf("code = %d, stderr = %q, err = %v", code, errOut, err)
+	}
+}
+
+func TestRemoveManagedLineCRLF(t *testing.T) {
+	c := "# bento-layout: c"
+	in := "a\r\n\r\n" + c + "\r\n" + managedPrefix + "x\r\nz\r\n"
+	// The marker line and our line keep no "\r" check here: findManaged only
+	// needs the line to start with the prefixes; the blank "\r" line goes too.
+	got, _, err := removeManagedLine(in)
+	if err != nil || got != "a\r\nz\r\n" {
+		t.Errorf("got %q, %v", got, err)
 	}
 }

@@ -54,3 +54,18 @@ func TestCheckDriveExtraDoesNotFail(t *testing.T) {
 		t.Errorf("%v, %+v", err, rep)
 	}
 }
+
+func TestPathDirs(t *testing.T) {
+	l := &Layout{Folders: []Folder{{Path: "a/bin", OnPath: true}, {Path: "b"}, {Path: "c", OnPath: true}, {Path: "d", OnPath: true}}}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "a", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "c"), nil, 0o644); err != nil { // file, not a dir
+		t.Fatal(err)
+	}
+	got := PathDirs(l, root)
+	if want := []string{filepath.Join(root, "a", "bin")}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -17,11 +18,22 @@ func NewRootCmd(stdout, stderr io.Writer) *cobra.Command {
 		Version:       version.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		// Runnable so that, with TraverseChildren, an unknown command is an
+		// error instead of silently printing help.
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+			}
+			return cmd.Help()
+		},
 	}
+	// Flags before a subcommand name belong to the parent command, not the
+	// subcommand ("env --layout x install" must not run install).
+	root.TraverseChildren = true
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.SetVersionTemplate("bento-layout {{.Version}}\n")
-	root.AddCommand(newVersionCmd(), newInitCmd(), newCheckCmd())
+	root.AddCommand(newVersionCmd(), newInitCmd(), newCheckCmd(), newEnvCmd())
 	return root
 }
 
